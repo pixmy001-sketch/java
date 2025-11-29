@@ -1,0 +1,823 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>JavaDroid IDE</title>
+    
+    <!-- Bootstrap 5 CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- FontAwesome for Icons -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    
+    <style>
+        :root {
+            --primary-color: #6200EE;
+            --primary-variant: #3700B3;
+            --secondary-color: #03DAC6;
+            --bg-light: #f8f9fa;
+            --bg-dark: #121212;
+            --surface-dark: #1e1e1e;
+            --text-light: #000000;
+            --text-dark: #ffffff;
+        }
+
+        body {
+            height: 100vh;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            transition: background-color 0.3s, color 0.3s;
+        }
+
+        /* --- Theme Classes --- */
+        body.light-mode {
+            background-color: var(--bg-light);
+            color: var(--text-light);
+        }
+        body.dark-mode {
+            background-color: var(--bg-dark);
+            color: var(--text-dark);
+        }
+        .dark-mode .card, .dark-mode .modal-content, .dark-mode .list-group-item {
+            background-color: var(--surface-dark);
+            color: var(--text-dark);
+            border-color: #333;
+        }
+        .dark-mode .form-control {
+            background-color: #2d2d2d;
+            border-color: #444;
+            color: white;
+        }
+        .dark-mode .table {
+            color: var(--text-dark);
+            border-color: #444;
+        }
+
+        /* --- Layout --- */
+        .screen {
+            display: none;
+            height: 100%;
+            flex-direction: column;
+        }
+        .screen.active {
+            display: flex;
+        }
+
+        /* --- Home Screen --- */
+        #file-list-container {
+            flex: 1;
+            overflow-y: auto;
+            padding: 10px;
+        }
+        
+        .fab {
+            position: fixed;
+            bottom: 24px;
+            right: 24px;
+            width: 56px;
+            height: 56px;
+            border-radius: 50%;
+            background-color: var(--primary-color);
+            color: white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.3);
+            cursor: pointer;
+            z-index: 100;
+            transition: transform 0.2s;
+        }
+        .fab:hover {
+            transform: scale(1.1);
+        }
+
+        /* --- Editor Screen --- */
+        #editor-container {
+            flex: 1;
+            position: relative;
+        }
+        #editor { 
+            position: absolute;
+            top: 0;
+            right: 0;
+            bottom: 0;
+            left: 0;
+        }
+        
+        #console-panel {
+            height: 35vh;
+            border-top: 1px solid #ccc;
+            display: flex;
+            flex-direction: column;
+            background-color: #f1f1f1;
+        }
+        .dark-mode #console-panel {
+            background-color: #1e1e1e;
+            border-top: 1px solid #333;
+        }
+
+        .console-content {
+            flex: 1;
+            overflow-y: auto;
+            font-family: 'Courier New', Courier, monospace;
+            padding: 10px;
+            font-size: 0.9rem;
+            white-space: pre-wrap;
+        }
+        
+        .nav-tabs .nav-link {
+            cursor: pointer;
+            border-radius: 0;
+        }
+        .nav-tabs .nav-link.active {
+            font-weight: bold;
+            border-top: 3px solid var(--primary-color);
+        }
+
+        .error-text { color: #dc3545; }
+        .success-text { color: #198754; }
+        .output-text { color: #000; }
+        .dark-mode .output-text { color: #ddd; }
+
+        /* Loading Overlay */
+        #loading-overlay {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.5);
+            z-index: 2000;
+            display: none;
+            justify-content: center;
+            align-items: center;
+            color: white;
+            flex-direction: column;
+        }
+
+        /* Helper for file list items */
+        .file-item-actions {
+            opacity: 0.6;
+            cursor: pointer;
+        }
+        .file-item-actions:hover {
+            opacity: 1;
+        }
+
+        /* Key shortcut badge */
+        .kbd {
+            background-color: #eee;
+            border-radius: 3px;
+            border: 1px solid #b4b4b4;
+            box-shadow: 0 1px 1px rgba(0,0,0,.2), 0 2px 0 0 rgba(255,255,255,.7) inset;
+            color: #333;
+            display: inline-block;
+            font-size: .85em;
+            font-weight: 700;
+            line-height: 1;
+            padding: 2px 4px;
+            white-space: nowrap;
+        }
+        .dark-mode .kbd {
+            background-color: #333;
+            border-color: #555;
+            color: #fff;
+        }
+    </style>
+</head>
+<body class="light-mode">
+
+    <!-- ================= HOME SCREEN ================= -->
+    <div id="home-screen" class="screen active">
+        <nav class="navbar navbar-expand-lg navbar-dark bg-primary">
+            <div class="container-fluid">
+                <a class="navbar-brand" href="#"><i class="fa-brands fa-java me-2"></i>JavaDroid</a>
+                <button class="btn btn-link text-white" id="btn-open-settings"><i class="fa-solid fa-gear"></i></button>
+            </div>
+        </nav>
+
+        <div id="file-list-container">
+            <div class="list-group" id="file-list"></div>
+            <div id="empty-state" class="text-center mt-5 text-muted" style="display:none;">
+                <i class="fa-solid fa-code fa-3x mb-3"></i>
+                <p>No Java files yet.<br>Tap + to create one.</p>
+            </div>
+        </div>
+
+        <div class="fab" id="fab-new-file">
+            <i class="fa-solid fa-plus"></i>
+        </div>
+    </div>
+
+    <!-- ================= EDITOR SCREEN ================= -->
+    <div id="editor-screen" class="screen">
+        <nav class="navbar navbar-expand-lg navbar-dark bg-primary">
+            <div class="container-fluid">
+                <div class="d-flex align-items-center">
+                    <button class="btn btn-link text-white me-2" id="btn-back"><i class="fa-solid fa-arrow-left"></i></button>
+                    <span class="navbar-brand mb-0 h1" id="editor-filename">Main.java</span>
+                </div>
+                <div class="d-flex">
+                    <button class="btn btn-link text-white me-2" id="btn-save" title="Save (Ctrl+S)"><i class="fa-solid fa-save"></i></button>
+                    <button class="btn btn-link text-white" id="btn-run" title="Run (Ctrl+Enter)"><i class="fa-solid fa-play"></i></button>
+                    <!-- Overflow Menu -->
+                    <div class="dropdown ms-2">
+                        <button class="btn btn-link text-white dropdown-toggle" type="button" data-bs-toggle="dropdown">
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end">
+                            <li><a class="dropdown-item" href="#" id="menu-shortcuts">Keyboard Shortcuts</a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item" href="#" id="menu-rename">Rename</a></li>
+                            <li><a class="dropdown-item text-danger" href="#" id="menu-delete">Delete</a></li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </nav>
+
+        <div id="editor-container">
+            <div id="editor"></div>
+        </div>
+
+        <div id="console-panel">
+            <ul class="nav nav-tabs nav-fill" id="consoleTabs" role="tablist">
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link active" id="input-tab" data-bs-toggle="tab" data-bs-target="#input-pane" type="button">Input</button>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link" id="output-tab" data-bs-toggle="tab" data-bs-target="#output-pane" type="button">Output</button>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link" id="error-tab" data-bs-toggle="tab" data-bs-target="#error-pane" type="button">Errors</button>
+                </li>
+            </ul>
+            <div class="tab-content h-100" id="consoleTabContent">
+                <!-- Input Pane -->
+                <div class="tab-pane fade show active h-100 p-2" id="input-pane" role="tabpanel">
+                    <textarea class="form-control h-100" id="program-input" placeholder="Enter input for Scanner here..."></textarea>
+                </div>
+                <!-- Output Pane -->
+                <div class="tab-pane fade h-100" id="output-pane" role="tabpanel">
+                    <div id="program-output" class="console-content output-text"></div>
+                </div>
+                <!-- Error Pane -->
+                <div class="tab-pane fade h-100" id="error-pane" role="tabpanel">
+                    <div id="program-error" class="console-content error-text"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= MODALS ================= -->
+
+    <!-- New File Modal -->
+    <div class="modal fade" id="newFileModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">New Java File</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <input type="text" class="form-control" id="new-filename" placeholder="Main">
+                    <div class="form-text">Extension .java will be added automatically.</div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-primary" id="btn-create-file">Create</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Settings Modal with Tabs -->
+    <div class="modal fade" id="settingsModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Settings</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <ul class="nav nav-tabs mb-3" id="settingsTabs" role="tablist">
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link active" id="general-tab" data-bs-toggle="tab" data-bs-target="#general-pane" type="button">General</button>
+                        </li>
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link" id="shortcuts-tab" data-bs-toggle="tab" data-bs-target="#shortcuts-pane" type="button">Shortcuts</button>
+                        </li>
+                    </ul>
+                    <div class="tab-content" id="settingsTabContent">
+                        <!-- General Settings -->
+                        <div class="tab-pane fade show active" id="general-pane" role="tabpanel">
+                            <div class="form-check form-switch mb-3">
+                                <input class="form-check-input" type="checkbox" id="theme-toggle">
+                                <label class="form-check-label" for="theme-toggle">Dark Mode</label>
+                            </div>
+                            <label for="font-size-range" class="form-label">Font Size: <span id="font-size-display">14</span>px</label>
+                            <input type="range" class="form-range" min="10" max="24" step="1" id="font-size-range" value="14">
+                        </div>
+                        <!-- Shortcuts Tab -->
+                        <div class="tab-pane fade" id="shortcuts-pane" role="tabpanel">
+                            <table class="table table-borderless">
+                                <thead>
+                                    <tr>
+                                        <th>Action</th>
+                                        <th>Shortcut</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td>Save File</td>
+                                        <td><span class="kbd">Ctrl</span> + <span class="kbd">S</span></td>
+                                    </tr>
+                                    <tr>
+                                        <td>Run Code</td>
+                                        <td><span class="kbd">Ctrl</span> + <span class="kbd">Enter</span></td>
+                                    </tr>
+                                    <tr>
+                                        <td>Autocomplete</td>
+                                        <td><span class="kbd">Ctrl</span> + <span class="kbd">Space</span></td>
+                                    </tr>
+                                    <tr>
+                                        <td>Delete Line</td>
+                                        <td><span class="kbd">Ctrl</span> + <span class="kbd">D</span></td>
+                                    </tr>
+                                    <tr>
+                                        <td>Undo</td>
+                                        <td><span class="kbd">Ctrl</span> + <span class="kbd">Z</span></td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Rename Modal -->
+    <div class="modal fade" id="renameModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Rename File</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <input type="text" class="form-control" id="rename-input">
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-primary" id="btn-confirm-rename">Rename</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Loading Overlay -->
+    <div id="loading-overlay">
+        <div class="spinner-border text-light mb-2" role="status"></div>
+        <span>Compiling & Running...</span>
+    </div>
+
+    <!-- ================= SCRIPTS ================= -->
+    
+    <!-- jQuery -->
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    <!-- Bootstrap JS -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <!-- Ace Editor (CDN) - Added extension language tools for autocomplete -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/ace/1.24.1/ace.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/ace/1.24.1/ext-language_tools.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/ace/1.24.1/mode-java.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/ace/1.24.1/theme-monokai.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/ace/1.24.1/theme-eclipse.js"></script>
+
+    <script>
+        // ================= APP LOGIC =================
+
+        // --- Model: Data & Services ---
+        const FileManager = {
+            getKey: () => 'javadroid_files',
+            getAll: () => {
+                const data = localStorage.getItem(FileManager.getKey());
+                return data ? JSON.parse(data) : [];
+            },
+            saveAll: (files) => {
+                localStorage.setItem(FileManager.getKey(), JSON.stringify(files));
+            },
+            create: (name, content) => {
+                const files = FileManager.getAll();
+                const newFile = {
+                    id: Date.now().toString(),
+                    name: name.endsWith('.java') ? name : name + '.java',
+                    content: content || FileManager.getTemplate(name),
+                    lastModified: Date.now()
+                };
+                files.push(newFile);
+                FileManager.saveAll(files);
+                return newFile;
+            },
+            update: (id, content) => {
+                const files = FileManager.getAll();
+                const index = files.findIndex(f => f.id === id);
+                if (index !== -1) {
+                    files[index].content = content;
+                    files[index].lastModified = Date.now();
+                    FileManager.saveAll(files);
+                    return files[index];
+                }
+                return null;
+            },
+            rename: (id, newName) => {
+                const files = FileManager.getAll();
+                const index = files.findIndex(f => f.id === id);
+                if (index !== -1) {
+                    files[index].name = newName.endsWith('.java') ? newName : newName + '.java';
+                    files[index].lastModified = Date.now();
+                    FileManager.saveAll(files);
+                    return files[index];
+                }
+            },
+            delete: (id) => {
+                let files = FileManager.getAll();
+                files = files.filter(f => f.id !== id);
+                FileManager.saveAll(files);
+            },
+            getTemplate: (name) => {
+                const className = name.replace('.java', '') || 'Main';
+                return `import java.util.Scanner;
+
+public class ${className} {
+    public static void main(String[] args) {
+        System.out.println("Hello, JavaDroid!");
+        
+        // Example Scanner usage
+        // Scanner scanner = new Scanner(System.in);
+        // String input = scanner.nextLine();
+        // System.out.println("Echo: " + input);
+    }
+}`;
+            }
+        };
+
+        const CompilerService = {
+            run: (code, input, callback) => {
+                // Delay to simulate network
+                setTimeout(() => {
+                    const result = { success: false, output: "", errors: "", line: -1 };
+                    
+                    // --- 1. Basic Structure Checks ---
+                    if (!code.includes("class ")) {
+                        result.errors = "Error: Missing class declaration.";
+                        callback(result);
+                        return;
+                    } 
+                    if (!code.includes("public static void main")) {
+                        result.errors = "Error: Main method not found. \nRequired: public static void main(String[] args)";
+                        callback(result);
+                        return;
+                    }
+
+                    // --- 2. Semicolon & Syntax Check (Line by Line) ---
+                    const lines = code.split('\n');
+                    for (let i = 0; i < lines.length; i++) {
+                        let line = lines[i].trim();
+                        
+                        // Ignore comments, imports, empty lines, or class/method headers
+                        if (line.length === 0 || 
+                            line.startsWith("//") || 
+                            line.startsWith("/*") ||
+                            line.startsWith("*") ||
+                            line.startsWith("import ") || 
+                            line.startsWith("package ") || 
+                            line.startsWith("@")) {
+                            continue;
+                        }
+
+                        // Ignore braces alone
+                        if (line === "{" || line === "}") continue;
+
+                        // Check end characters
+                        const lastChar = line.charAt(line.length - 1);
+                        
+                        // Valid line endings in Java: ';', '{', '}', or ':' (loops)
+                        // If it doesn't end with these, it's likely a missing semicolon
+                        if (![';', '{', '}', ':'].includes(lastChar)) {
+                            // Edge case: Multi-line comments or wrapped lines ignored for simplicity in this demo
+                            // But for basic statements like System.out.println(""), this catches missing ;
+                            
+                            result.errors = `Error at line ${i + 1}: ';' expected or invalid syntax.\nCode: ${line}`;
+                            result.line = i; // Store line number (0-based)
+                            callback(result);
+                            return;
+                        }
+                    }
+
+                    // --- 3. Run Success (Mock) ---
+                    result.success = true;
+                    let outputBuffer = "Program started...\n";
+                    
+                    if (code.includes('System.out.println("Hello, JavaDroid!")')) {
+                        outputBuffer += "Hello, JavaDroid!\n";
+                    }
+                    
+                    // Simulate input
+                    if (code.includes("Scanner") && input.trim().length > 0) {
+                            outputBuffer += "Input received: " + input + "\n";
+                            if(code.includes('Echo: " + input')) {
+                                outputBuffer += "Echo: " + input + "\n";
+                            }
+                    } else if (code.includes("Scanner") && input.trim().length === 0) {
+                        outputBuffer += "[Waiting for input... Use the Input Tab]\n";
+                    }
+                    
+                    outputBuffer += "\nProcess finished with exit code 0";
+                    result.output = outputBuffer;
+                    
+                    callback(result);
+                }, 1000); 
+            }
+        };
+
+        // --- ViewModel / Controller ---
+        // Defined globally (window.App) so HTML onclick works
+        window.App = {
+            currentFile: null,
+            editor: null,
+            
+            init: () => {
+                App.initEditor();
+                App.loadSettings();
+                App.renderFileList();
+                App.setupListeners();
+            },
+
+            initEditor: () => {
+                ace.require("ace/ext/language_tools"); // Trigger language tools
+                App.editor = ace.edit("editor");
+                App.editor.setTheme("ace/theme/eclipse");
+                App.editor.session.setMode("ace/mode/java");
+                App.editor.setShowPrintMargin(false);
+                
+                App.editor.setOptions({
+                    fontSize: "14px",
+                    enableBasicAutocompletion: true,
+                    enableLiveAutocompletion: true, // Auto suggestions enabled
+                    enableSnippets: true
+                });
+
+                // Add Custom Shortcuts
+                App.editor.commands.addCommand({
+                    name: 'save',
+                    bindKey: {win: 'Ctrl-S',  mac: 'Command-S'},
+                    exec: function(editor) {
+                        App.saveCurrentFile();
+                        App.showSaveFeedback();
+                    },
+                    readOnly: false
+                });
+
+                App.editor.commands.addCommand({
+                    name: 'run',
+                    bindKey: {win: 'Ctrl-Enter',  mac: 'Command-Enter'},
+                    exec: function(editor) {
+                        App.saveCurrentFile();
+                        App.runCode();
+                    },
+                    readOnly: false
+                });
+            },
+
+            loadSettings: () => {
+                const settings = JSON.parse(localStorage.getItem('javadroid_settings')) || { theme: 'light', fontSize: 14 };
+                App.applyTheme(settings.theme);
+                App.applyFontSize(settings.fontSize);
+                
+                $('#theme-toggle').prop('checked', settings.theme === 'dark');
+                $('#font-size-range').val(settings.fontSize);
+                $('#font-size-display').text(settings.fontSize);
+            },
+
+            saveSettings: () => {
+                const isDark = $('#theme-toggle').is(':checked');
+                const fontSize = $('#font-size-range').val();
+                const settings = {
+                    theme: isDark ? 'dark' : 'light',
+                    fontSize: parseInt(fontSize)
+                };
+                localStorage.setItem('javadroid_settings', JSON.stringify(settings));
+                App.applyTheme(settings.theme);
+                App.applyFontSize(settings.fontSize);
+            },
+
+            applyTheme: (theme) => {
+                if (theme === 'dark') {
+                    $('body').addClass('dark-mode').removeClass('light-mode');
+                    App.editor.setTheme("ace/theme/monokai");
+                } else {
+                    $('body').addClass('light-mode').removeClass('dark-mode');
+                    App.editor.setTheme("ace/theme/eclipse");
+                }
+            },
+
+            applyFontSize: (size) => {
+                App.editor.setFontSize(size + "px");
+            },
+
+            renderFileList: () => {
+                const files = FileManager.getAll();
+                const $list = $('#file-list');
+                $list.empty();
+
+                if (files.length === 0) {
+                    $('#empty-state').show();
+                    return;
+                } else {
+                    $('#empty-state').hide();
+                }
+
+                files.sort((a, b) => b.lastModified - a.lastModified);
+
+                files.forEach(file => {
+                    const date = new Date(file.lastModified).toLocaleString();
+                    const html = `
+                        <div class="list-group-item list-group-item-action d-flex justify-content-between align-items-center" onclick="App.openFile('${file.id}')">
+                            <div class="ms-2 me-auto">
+                                <div class="fw-bold"><i class="fa-brands fa-java me-2 text-primary"></i>${file.name}</div>
+                                <small class="text-muted">${date}</small>
+                            </div>
+                            <div class="file-item-actions" onclick="event.stopPropagation(); App.confirmDelete('${file.id}')">
+                                <i class="fa-solid fa-trash text-danger p-2"></i>
+                            </div>
+                        </div>
+                    `;
+                    $list.append(html);
+                });
+            },
+
+            setupListeners: () => {
+                $('#btn-back').click(() => {
+                    if (App.currentFile) {
+                        App.saveCurrentFile();
+                    }
+                    App.showScreen('home-screen');
+                    App.renderFileList();
+                });
+
+                $('#fab-new-file').click(() => {
+                    $('#new-filename').val('');
+                    new bootstrap.Modal('#newFileModal').show();
+                });
+
+                $('#btn-create-file').click(() => {
+                    const name = $('#new-filename').val().trim();
+                    if (!name) return alert('Please enter a name');
+                    
+                    const newFile = FileManager.create(name);
+                    bootstrap.Modal.getInstance('#newFileModal').hide();
+                    App.openFile(newFile.id);
+                });
+
+                $('#btn-save').click(() => {
+                    App.saveCurrentFile();
+                    App.showSaveFeedback();
+                });
+
+                $('#btn-run').click(() => {
+                    App.saveCurrentFile();
+                    App.runCode();
+                });
+
+                // Open Settings
+                $('#btn-open-settings').click(() => {
+                    const modal = new bootstrap.Modal('#settingsModal');
+                    // Reset to first tab
+                    new bootstrap.Tab('#general-tab').show();
+                    modal.show();
+                });
+                
+                $('#theme-toggle, #font-size-range').on('change input', App.saveSettings);
+
+                // Menu Actions
+                $('#menu-shortcuts').click(() => {
+                     // Open settings modal and switch to shortcuts tab
+                     const modal = new bootstrap.Modal('#settingsModal');
+                     modal.show();
+                     setTimeout(() => new bootstrap.Tab('#shortcuts-tab').show(), 200);
+                });
+
+                $('#menu-rename').click(() => {
+                    if(!App.currentFile) return;
+                    $('#rename-input').val(App.currentFile.name);
+                    new bootstrap.Modal('#renameModal').show();
+                });
+                
+                $('#btn-confirm-rename').click(() => {
+                   const newName = $('#rename-input').val().trim();
+                   if(newName) {
+                       const updated = FileManager.rename(App.currentFile.id, newName);
+                       App.currentFile = updated;
+                       $('#editor-filename').text(updated.name);
+                       bootstrap.Modal.getInstance('#renameModal').hide();
+                   }
+                });
+                
+                $('#menu-delete').click(() => {
+                     App.confirmDelete(App.currentFile.id);
+                });
+            },
+
+            showSaveFeedback: () => {
+                const originalText = $('#btn-save').html();
+                $('#btn-save').html('<i class="fa-solid fa-check"></i>');
+                setTimeout(() => $('#btn-save').html(originalText), 1000);
+            },
+
+            showScreen: (screenId) => {
+                $('.screen').removeClass('active');
+                $('#' + screenId).addClass('active');
+                if(screenId === 'editor-screen') {
+                    App.editor.resize();
+                    App.editor.focus();
+                }
+            },
+
+            openFile: (id) => {
+                const files = FileManager.getAll();
+                const file = files.find(f => f.id === id);
+                if (file) {
+                    App.currentFile = file;
+                    App.editor.setValue(file.content, -1);
+                    $('#editor-filename').text(file.name);
+                    
+                    $('#program-output').text('');
+                    $('#program-error').text('');
+                    $('#program-input').val('');
+                    // Remove old markers
+                    App.editor.session.clearAnnotations();
+                    
+                    App.showScreen('editor-screen');
+                }
+            },
+
+            saveCurrentFile: () => {
+                if (App.currentFile) {
+                    const content = App.editor.getValue();
+                    App.currentFile = FileManager.update(App.currentFile.id, content);
+                }
+            },
+            
+            confirmDelete: (id) => {
+                if(confirm("Are you sure you want to delete this file?")) {
+                    FileManager.delete(id);
+                    // If deleted file was open, go home
+                    if (App.currentFile && App.currentFile.id === id) {
+                        App.currentFile = null;
+                        App.showScreen('home-screen');
+                    }
+                    App.renderFileList();
+                }
+            },
+
+            runCode: () => {
+                const code = App.editor.getValue();
+                const input = $('#program-input').val();
+                
+                // Clear previous annotations
+                App.editor.session.clearAnnotations();
+                
+                $('#loading-overlay').css('display', 'flex'); 
+                
+                CompilerService.run(code, input, (result) => {
+                    $('#loading-overlay').hide();
+                    
+                    if (result.success) {
+                        $('#program-output').text(result.output);
+                        $('#program-error').text("");
+                        new bootstrap.Tab('#output-tab').show();
+                    } else {
+                        $('#program-output').text(result.output || "");
+                        $('#program-error').text(result.errors);
+                        new bootstrap.Tab('#error-tab').show();
+                        
+                        // Highlight Line in Editor
+                        if (result.line !== -1) {
+                            App.editor.session.setAnnotations([{
+                                row: result.line,
+                                column: 0,
+                                text: result.errors,
+                                type: "error"
+                            }]);
+                            App.editor.gotoLine(result.line + 1);
+                        }
+                    }
+                });
+            }
+        };
+
+        $(document).ready(() => {
+            App.init();
+        });
+    </script>
+</body>
+</html>
